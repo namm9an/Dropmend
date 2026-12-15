@@ -1,6 +1,8 @@
 """Normalize a synthetic read-only feed at the same cursor as the fleet."""
 
 import json
+from copy import deepcopy
+from datetime import datetime, timedelta
 from typing import Annotated, Any
 
 from pydantic import Field, NonNegativeInt
@@ -74,7 +76,8 @@ class RecordedFleet:
         self.scope = Scope(owner=initial.owner, run=initial.run, branch=initial.branch)
         self.states = {initial.cursor: State(**initial.model_dump(), fleet=fleet)}
         self.rows = []
-        if initial.position != 0:
+        origin = datetime.fromisoformat(fleet.origin.replace("Z", "+00:00"))
+        if initial.position != 0 or initial.occurred_at != origin:
             raise Missing("initial snapshot required")
         seen: set[tuple[str, str]] = set()
         sequences: dict[str, int] = {}
@@ -100,19 +103,21 @@ class RecordedFleet:
             seen.add((observation.source, observation.event_id))
             sequences[observation.source] = observation.source_sequence
             fleet = transition(fleet, observation.action)
-            if fleet.tick != tick:
+            if fleet.tick != tick or r.occurred_at != origin + timedelta(
+                seconds=fleet.tick
+            ):
                 raise Missing("invalid clock")
             self.states[r.cursor] = State(**r.model_dump(), fleet=fleet)
-            self.rows.append(row)
+            self.rows.append(deepcopy(row))
 
     def state(self, s: Scope, cursor: str | None = None) -> State:
         if s != self.scope:
             raise Missing("scope")
         if cursor is None:
-            return next(reversed(self.states.values()))
+            return next(reversed(self.states.values())).model_copy(deep=True)
         if cursor not in self.states:
             raise Missing("snapshot required")
-        return self.states[cursor]
+        return self.states[cursor].model_copy(deep=True)
 
     def events(self, s: Scope, cursor: str) -> list[dict[str, Any]]:
-        return self.rows[self.state(s, cursor).position :]
+        return deepcopy(self.rows[self.state(s, cursor).position :])

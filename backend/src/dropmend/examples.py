@@ -5,10 +5,10 @@ from typing import Literal
 
 from pydantic import Field, NonNegativeInt
 
-from .world import Record
+from .world import ScenarioInput
 
 
-class Incident(Record):
+class Incident(ScenarioInput):
     id: Literal["BLR-01"]
     source: Literal["synthetic"]
     start_utc: datetime

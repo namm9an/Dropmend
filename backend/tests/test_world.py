@@ -48,3 +48,24 @@ def test_c53_duplicate_identity():
     raw["parcels"][1]["id"] = raw["parcels"][0]["id"]
     with pytest.raises(ValueError, match="duplicate parcel"):
         World.model_validate(raw)
+
+
+def test_c53_raw_contract():
+    from dropmend.examples import Incident
+    from tests.generators import incident_bytes
+
+    for cls, raw in [
+        (World, world_bytes().replace(b'"slots": 8', b'"slots": 1, "slots": 8', 1)),
+        (
+            Incident,
+            incident_bytes().replace(
+                b'"free_slots": 6', b'"free_slots": 4, "free_slots": 6'
+            ),
+        ),
+    ]:
+        with pytest.raises(ValueError, match="duplicate"):
+            cls.model_validate_json(raw)
+    raw = json.loads(world_bytes())
+    raw["parcels"][0]["deadline"] = 0
+    with pytest.raises(ValueError, match="deadline"):
+        World.model_validate(raw)

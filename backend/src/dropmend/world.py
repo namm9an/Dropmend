@@ -1,7 +1,8 @@
 """Version one synthetic fleet. All times are offsets from start_utc."""
 
+import json
 from datetime import datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -11,12 +12,30 @@ from pydantic import (
     PositiveInt,
     model_validator,
 )
+from typing_extensions import Self
 
 Name = Annotated[str, Field(min_length=1, pattern=r"^\S+$")]
 
 
 class Record(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
+
+
+def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate scenario property")
+    return obj
+
+
+class ScenarioInput(Record):
+    @classmethod
+    def model_validate_json(
+        cls, json_data: str | bytes | bytearray, **kwargs: Any
+    ) -> Self:
+        # Check the original pairs before Pydantic collapses duplicate fields.
+        json.loads(json_data, object_pairs_hook=_unique)
+        return super().model_validate_json(json_data, **kwargs)
 
 
 class Driver(Record):
@@ -35,12 +54,12 @@ class Parcel(Record):
     holder: Name
     units: PositiveInt
     destination: Name
-    deadline: NonNegativeInt
+    deadline: PositiveInt
     service: PositiveInt
     hard: bool
 
 
-class World(Record):
+class World(ScenarioInput):
     id: Literal["BLR-01F"]
     revision: Literal[1]
     source: Literal["synthetic"]

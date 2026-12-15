@@ -136,6 +136,13 @@ class Fleet(Record):
                 out[k] = "return required"
             if p.exchange:
                 out[k] = p.exchange.state
+        for v, van in self.vehicles.items():
+            remaining = [k for k in van.route if k not in out]
+            if remaining and not van.moving:
+                try:
+                    plan(self, v, remaining)
+                except ValueError as exc:
+                    out.update(dict.fromkeys(remaining, str(exc)))
         return out
 
     def travel_time(self, a: str, b: str) -> int:
@@ -169,27 +176,35 @@ def plan(f: Fleet, v: str, items: list[str]) -> int:
             space = space.minus(p.load, 1)
         elif p.holder != v or p.status not in ("loaded", "attempted") or p.exchange:
             raise ValueError("not deliverable")
+    return _schedule(f, van, items)
+
+
+def _schedule(f: Fleet, van: Van, items: list[str]) -> int:
     tick, node = f.tick, van.node
     for key in items:
         p = f.parcels[key]
-        tick = max(tick + f.travel_time(node, p.destination), p.opens) + 60
+        arrival = tick + f.travel_time(node, p.destination)
+        if arrival > tick:
+            van.check(tick, arrival)
+        tick = max(arrival, p.opens) + 60
+        van.check(tick - 60, tick)
         if tick > p.closes:
             raise ValueError(f"deadline {p.closes}, completion {tick}")
         node = p.destination
-    van.check(f.tick, tick)
     return tick
 
 
 def generate(f: Fleet) -> tuple[dict[str, list[str]], dict[str, str]]:
     """First feasible insertion in deadline order, leaving active routes intact."""
     routes: dict[str, list[str]] = {}
-    reasons = {}
+    reasons = f.unassigned()
+    assigned: dict[str, str] = {}
     for key, p in sorted(f.parcels.items(), key=lambda pair: pair[1].closes):
         if p.status != "scheduled":
             continue
         reasons[key] = "no idle vehicle"
         for v, van in f.vehicles.items():
-            if van.route or van.moving:
+            if van.route or van.moving or assigned.get(van.driver, v) != v:
                 continue
             trial = [*routes.get(v, []), key]
             try:
@@ -197,6 +212,7 @@ def generate(f: Fleet) -> tuple[dict[str, list[str]], dict[str, str]]:
             except ValueError as exc:
                 reasons[key] = str(exc)
                 continue
+            assigned[van.driver] = v
             routes[v] = trial
             del reasons[key]
             break
@@ -406,7 +422,7 @@ def transition(state: Fleet, a: Action) -> Fleet:
                     p.status = "attempted"
                     continue
                 finish = max(f.tick, p.opens) + 60
-                van.check(f.tick, finish)
+                van.check(finish - 60, finish)
                 require(finish <= p.closes, f"deadline {p.closes}, completion {finish}")
                 f.tick = finish
                 p.holder, p.status = "customer:" + k, "delivered"
@@ -414,6 +430,23 @@ def transition(state: Fleet, a: Action) -> Fleet:
             van.revision += 1
             if not van.route:
                 van.moving = False
+    if op in ("accept", "release"):
+        # Validate the combined destination route before committing a transfer.
+        for target in {x.receiver for k in a.items if (x := f.parcels[k].exchange)}:
+            receiver = f.vehicles[target]
+            f.free(target)
+            incoming = [
+                k
+                for k, p in f.parcels.items()
+                if p.exchange
+                and p.exchange.receiver == target
+                and p.exchange.state != "offered"
+            ]
+            # Explicit batch order wins. JSON object order is unstable across storage.
+            batch = [k for k in a.items if k in incoming]
+            others = sorted(set(incoming) - set(batch))
+            pending = batch + others if op == "release" else others + batch
+            _schedule(f, receiver, receiver.route + pending)
     if f.tick != state.tick:
         for p in f.parcels.values():
             if p.exchange and f.tick >= p.exchange.expires:

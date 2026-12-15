@@ -160,3 +160,65 @@ def test_c33_plan():
     f.depot_close = 5
     f = act(f, "delay", seconds=6)
     assert len(generate(f)[1]) == 16
+
+
+def test_c33_generated_loads():
+    from hypothesis import given, settings
+    from hypothesis import strategies as st
+
+    from dropmend.operations.fleet import generate
+
+    @settings(max_examples=35, derandomize=True, database=None)
+    @given(st.lists(st.sampled_from("ABC"), min_size=3, max_size=3), st.integers(1, 8))
+    def check(drivers, slots):
+        f = Fleet.reference()
+        for v, driver in zip(f.vehicles.values(), drivers, strict=True):
+            v.driver = driver
+            v.limit.slots = slots
+        routes, reasons = generate(f)
+        for v, keys in routes.items():
+            f = act(f, "load", v, keys)
+        assert reasons.keys() == {
+            k for k, p in f.parcels.items() if p.status == "scheduled"
+        }
+
+    check()
+
+
+def test_c33_break_in_wait():
+    f = Fleet.reference()
+    f.vehicles["A"].breaks = [[610, 720]]
+    f.parcels["P1"].opens = 800
+    f = act(f, "load", items=["P1"])
+    f = act(act(f, "depart"), "move", node="Gate")
+    assert act(f, "deliver", items=["P1"]).tick == 860
+
+
+def test_c47_prospective_route():
+    f = act(Fleet.reference(), "delay", seconds=13700)
+    f = act(act(f, "load", items=["P1"]), "load", "B", ["P2"])
+    f = act(f, "offer", items=["P1"], other="B")
+    with pytest.raises(ValueError, match="deadline"):
+        act(f, "accept", "B", ["P1"])
+    f.parcels["P1"].closes = 14540
+    f = act(f, "accept", "B", ["P1"])
+    with pytest.raises(ValueError, match="deadline"):
+        act(act(f, "delay", seconds=1), "release", items=["P1"])
+    released = act(f, "release", items=["P1"])
+    received = act(act(released, "delay", seconds=1), "receive", "B", ["P1"])
+    assert received.parcels["P1"].holder == "B" and "P1" in received.unassigned()
+
+
+def test_c47_ordered_holds():
+    f = act(Fleet.reference(), "delay", seconds=13500)
+    ids = ["P2", "P1"]
+    f = act(f, "load", items=ids)
+    f = act(f, "offer", items=ids, other="B")
+    f = act(f, "accept", "B", ids)
+    with pytest.raises(ValueError, match="deadline"):
+        act(f, "release", items=ids[::-1])
+    f = act(f, "release", items=ids)
+    assert act(f, "receive", "B", ids).vehicles["B"].route == ids
+    f = act(Fleet.reference(), "load", items=["P1", "P2"])
+    f = act(act(f, "delay", seconds=13930), "offer", items=["P1"], other="B")
+    assert f.unassigned()["P1"] == "offered" and "deadline" in f.unassigned()["P2"]

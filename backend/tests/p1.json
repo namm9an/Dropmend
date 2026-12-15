@@ -19,6 +19,11 @@
     "tests/test_api.py::test_c31_scope",
     "tests/test_api.py::test_c05_stale",
     "tests/test_api.py::test_c07_http",
-    "tests/test_api.py::test_c54_openapi"
+    "tests/test_api.py::test_c54_openapi",
+    "tests/test_operations.py::test_c33_generated_loads",
+    "tests/test_operations.py::test_c33_break_in_wait",
+    "tests/test_operations.py::test_c47_prospective_route",
+    "tests/test_api.py::test_c30_obligations",
+    "tests/test_operations.py::test_c47_ordered_holds"
   ]
 }

@@ -79,6 +79,17 @@ def test_c54_compatibility(database):
         for line in history.splitlines()
         if line.startswith("data: ")
     ]
+    recorded = RecordedFleet(start_receipt, feed, rows)
+    recorded.state(recorded.scope).fleet.tick = 999
+    recorded.events(recorded.scope, cursor)[0]["tick"] = 123
+    assert recorded.state(recorded.scope).fleet.tick == 660
+    assert recorded.events(recorded.scope, cursor)[0]["tick"] == 0
+    with pytest.raises(Missing):
+        RecordedFleet(
+            start_receipt,
+            feed,
+            [*rows[:-1], {**rows[-1], "occurred_at": rows[0]["occurred_at"]}],
+        )
     with pytest.raises(Missing):
         RecordedFleet(start_receipt, feed, rows[1:])
     with pytest.raises(ValueError, match="graph"):
@@ -210,3 +221,14 @@ def test_c54_openapi(database):
             "content"
         ]
     )
+
+
+def test_c30_obligations(database):
+    migrate(database)
+    c = client(database)
+    url = start(c)
+    assert post(c, url, 1, "load", items=["P1", "P2"]).is_success
+    assert post(c, url, 2, "cancel", items=["P1"]).is_success
+    assert post(c, url, 3, "absent").is_success
+    unassigned = c.get(url + "/export").json()["unassigned"]
+    assert unassigned["P1"] == "return required" and unassigned["P2"] == "unavailable"
