@@ -1,0 +1,22 @@
+{
+  "commit": "8daa0a6bae2d182572ae7a17a2c1cb2905668b194f10094f678a7508d1d888c3",
+  "environment": "clean local checkout",
+  "results": [
+    {
+      "revision": "71d04094ae38fa9d583223d26ffef05f711501712adaaf60fd2cef9555286c6a",
+      "suite": "operations",
+      "passed": 20,
+      "failed": 0,
+      "skipped": 0,
+      "python": "3.10.5"
+    },
+    {
+      "revision": "71d04094ae38fa9d583223d26ffef05f711501712adaaf60fd2cef9555286c6a",
+      "suite": "cumulative",
+      "passed": 38,
+      "failed": 0,
+      "skipped": 0,
+      "python": "3.10.5"
+    }
+  ]
+}
