@@ -5,6 +5,7 @@ requires-python = ">=3.10,<3.11"
 dependencies = [
     "alembic>=1.20.1",
     "fastapi>=0.162.5",
+    "ortools>=9.12,<10",
     "psycopg[binary]>=3.2",
     "pydantic>=2.10,<3",
     "sqlalchemy>=2.0.59",

@@ -1,0 +1,31 @@
+{
+  "expected": [
+    "tests/test_planning.py::test_c01_report_and_full",
+    "tests/test_planning.py::test_c56_oracle",
+    "tests/test_planning.py::test_c05_visible_only",
+    "tests/test_planning.py::test_c03_middle_leg",
+    "tests/test_planning.py::test_c11_offer",
+    "tests/test_planning.py::test_c16_budgets",
+    "tests/test_planning.py::test_c03_synchronized_split",
+    "tests/test_planning.py::test_c11_missing_consent",
+    "tests/test_planning.py::test_c56_custody",
+    "tests/test_planning.py::test_c56_break_wait",
+    "tests/test_planning.py::test_c11_conditional_window",
+    "tests/test_ranking.py::test_c15_joint",
+    "tests/test_ranking.py::test_c35_reprice",
+    "tests/test_ranking.py::test_c02_windows",
+    "tests/test_ranking.py::test_c17_displacement",
+    "tests/test_ranking.py::test_c17_terminal",
+    "tests/test_ranking.py::test_c36_responses",
+    "tests/test_ranking.py::test_c15_paired_planner",
+    "tests/test_ranking.py::test_c36_expired_and_paid_wait",
+    "tests/test_ranking.py::test_c02_revised",
+    "tests/test_planning.py::test_c53_conversion",
+    "tests/test_planning.py::test_c11_unconfirmed",
+    "tests/test_planning.py::test_c05_inconsistent",
+    "tests/test_planning.py::test_c56_random_oracle",
+    "tests/test_planning.py::test_c47_reference_handover",
+    "tests/test_ranking.py::test_c36_late_acceptance",
+    "tests/test_ranking.py::test_c15_evidence"
+  ]
+}
