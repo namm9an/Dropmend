@@ -2,6 +2,7 @@
 
 import json
 import os
+from collections.abc import Callable
 from typing import Any, Literal
 from uuid import UUID
 
@@ -24,6 +25,7 @@ from .operations.ledger import (
     fingerprint,
     migrate,
 )
+from .simulation import store
 
 
 class Create(Record):
@@ -138,6 +140,49 @@ def create_app(
             "unassigned": reasons,
             "mode": "manual_handoff",
         }
+
+    def replay_call(call: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+        try:
+            return call()
+        except Missing as exc:
+            raise HTTPException(404, "scope or cursor") from exc
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    def reader() -> Ledger:
+        if not isinstance(ledger, Ledger):
+            raise HTTPException(404, "no stored branches")
+        return ledger
+
+    @api.post(base + "/forks", status_code=201)
+    def fork(
+        request: store.Fork, s: Scope = Depends(scope), db: Ledger = Depends(write)
+    ) -> dict[str, Any]:
+        return replay_call(lambda: store.fork(db, s, request))
+
+    @api.post(base + "/advance")
+    def advance(
+        request: store.Advance, s: Scope = Depends(scope), db: Ledger = Depends(write)
+    ) -> dict[str, Any]:
+        return replay_call(lambda: store.advance(db, s, request))
+
+    @api.get(base + "/replay")
+    def replay(
+        cursor: UUID, s: Scope = Depends(scope), db: Ledger = Depends(reader)
+    ) -> dict[str, Any]:
+        return replay_call(lambda: store.read(db, s, cursor))
+
+    @api.get(base + "/comparison")
+    def comparison(
+        cursor: UUID,
+        other: str,
+        other_cursor: UUID,
+        s: Scope = Depends(scope),
+        db: Ledger = Depends(reader),
+    ) -> dict[str, Any]:
+        return replay_call(lambda: store.comparison(db, s, cursor, other, other_cursor))
 
     return api
 

@@ -210,6 +210,17 @@ def test_c54_openapi(database):
     import hashlib
 
     schema = client(database).get("/openapi.json").json()
+    assert (
+        hashlib.sha256(
+            json.dumps(schema, indent=2, sort_keys=True).encode()
+        ).hexdigest()
+        == "a85a6c96e47be6fd8a509731644262f06093bc3a57c9168cc64aea93820cdf2a"
+    )
+    # Reconstruct the original contract by removing only the approved additions.
+    for name in ("forks", "advance", "replay", "comparison"):
+        del schema["paths"]["/v1/runs/{run}/" + name]
+    for name in ("Fact", "Scenario", "Advance", "Fork", "Event"):
+        del schema["components"]["schemas"][name]
     encoded = json.dumps(schema, indent=2, sort_keys=True).encode()
     assert (
         hashlib.sha256(encoded).hexdigest()

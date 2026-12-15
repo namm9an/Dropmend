@@ -1,0 +1,33 @@
+{
+  "expected": [
+    "tests/test_replay.py::test_c12_hidden_travel",
+    "tests/test_replay.py::test_c14_approval_at_completion",
+    "tests/test_admission.py::test_c14_long_key",
+    "tests/test_forks.py::test_c51_failed_run",
+    "tests/test_replay.py::test_c14_ties",
+    "tests/test_replay.py::test_c55_pause_resume",
+    "tests/test_replay.py::test_c13_process",
+    "tests/test_replay.py::test_c14_disputed",
+    "tests/test_replay.py::test_c55_parallel",
+    "tests/test_replay.py::test_c55_noise",
+    "tests/test_admission.py::test_c12_twin_worlds",
+    "tests/test_admission.py::test_c48_admission",
+    "tests/test_admission.py::test_c48_cursor",
+    "tests/test_admission.py::test_c34_incidents",
+    "tests/test_admission.py::test_c34_timer",
+    "tests/test_admission.py::test_c14_expired",
+    "tests/test_admission.py::test_c48_live_cutoff",
+    "tests/test_outcome.py::test_c42_joint",
+    "tests/test_outcome.py::test_c27_unfinished",
+    "tests/test_outcome.py::test_c27_dispute",
+    "tests/test_forks.py::test_c51_scope",
+    "tests/test_forks.py::test_c51_shadow",
+    "tests/test_forks.py::test_c13_rewind",
+    "tests/test_forks.py::test_c51_worker",
+    "tests/test_replay.py::test_c12_hidden_overrun",
+    "tests/test_replay.py::test_c14_moving_sender",
+    "tests/test_replay.py::test_c34_known_delay",
+    "tests/test_replay.py::test_c27_pending_finish",
+    "tests/test_replay.py::test_c34_overdue_movement"
+  ]
+}

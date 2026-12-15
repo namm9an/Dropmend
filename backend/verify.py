@@ -1,4 +1,4 @@
-"""Run P1 or cumulative checks and preserve one report per attempt."""
+"""Run simulation or cumulative checks and preserve one report per attempt."""
 
 import argparse
 import hashlib
@@ -118,19 +118,22 @@ def main() -> None:
     os.chdir(ROOT)
     os.environ["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
     inventory = json.loads((TESTS / "p0.json").read_bytes())
-    current = json.loads((TESTS / "p1.json").read_bytes())["expected"]
-    if not current:
-        raise ValueError("empty P1 suite")
+    operations = json.loads((TESTS / "p1.json").read_bytes())["expected"]
+    current = json.loads((TESTS / "p2.json").read_bytes())["expected"]
+    if not inventory["expected"] or not operations or not current:
+        raise ValueError("empty required suite")
     targets = (
         sorted({name.split("::")[0] for name in current}) if stage == "A" else ["tests"]
     )
-    inventory["expected"] = current if stage == "A" else inventory["expected"] + current
+    inventory["expected"] = (
+        current if stage == "A" else inventory["expected"] + operations + current
+    )
     check_fixtures(
         {name: build() for name, build in GENERATORS.items()}, inventory["fixtures"]
     )
     rev = revision()
     run = stage + datetime.now(timezone.utc).strftime("-%Y%m%dT%H%M%S%fZ")
-    out = ROOT.parent / "evidence" / "P1" / rev / run
+    out = ROOT.parent / "evidence" / "P2" / rev / run
     out.mkdir(parents=True)
     tracker = Inventory()
     args = [
@@ -173,7 +176,7 @@ def main() -> None:
     read_report(path, inventory["expected"], revision(), stage)
     summary = {
         "revision": rev,
-        "suite": "operations" if stage == "A" else "cumulative",
+        "suite": "simulation" if stage == "A" else "cumulative",
         "passed": len(tracker.passed),
         "failed": 0,
         "skipped": 0,
