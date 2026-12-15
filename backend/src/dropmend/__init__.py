@@ -1,0 +1,1 @@
+"""Dropmend offline scenario contracts."""

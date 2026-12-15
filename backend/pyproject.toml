@@ -1,0 +1,38 @@
+[project]
+name = "dropmend"
+version = "0.1.0"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+    "alembic>=1.20.1",
+    "fastapi>=0.162.5",
+    "psycopg[binary]>=3.2",
+    "pydantic>=2.10,<3",
+    "sqlalchemy>=2.0.59",
+    "uvicorn>=0.54.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.10,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=8,<10",
+    "ruff",
+    "mypy",
+    "hypothesis",
+    "httpx>=0.29.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --strict-config"
+
+[tool.mypy]
+strict = true
+
+[tool.ruff.lint]
+extend-select = ["I", "B", "C4"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Header"]
