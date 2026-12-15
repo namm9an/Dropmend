@@ -1,0 +1,27 @@
+{
+  "fixtures": {
+    "blr01.json": "453669017508e885a4d201a7f2b19feff9fb654bbf4a033ae30d8d0b4a434c70",
+    "blr01f.json": "654dbb1dd2917c270dfe30c1ac2b59d38e1c41a50006e9db8c58dc2786c519f5",
+    "outcome.json": "5d1e9f6b915014a2f6d66a9b44f5805d787f354506d54157d008b45982750d1e"
+  },
+  "expected": [
+    "tests/test_examples.py::test_c01_whitefield",
+    "tests/test_examples.py::test_c02_inclusive",
+    "tests/test_examples.py::test_c01_unknowns",
+    "tests/test_examples.py::test_c15_policy",
+    "tests/test_examples.py::test_c35_reprice",
+    "tests/test_examples.py::test_warehouse_unknown",
+    "tests/test_world.py::test_c53_reload",
+    "tests/test_world.py::test_c01_routes",
+    "tests/test_world.py::test_c53_reject",
+    "tests/test_world.py::test_c53_duplicate_identity",
+    "tests/test_verify.py::test_c52_incomplete_xml",
+    "tests/test_walkthroughs.py::test_c45_round",
+    "tests/test_walkthroughs.py::test_c46_expiry",
+    "tests/test_walkthroughs.py::test_c47_partial",
+    "tests/test_walkthroughs.py::test_c48_visibility",
+    "tests/test_verify.py::test_c52_inventory",
+    "tests/test_verify.py::test_c52_reports",
+    "tests/test_verify.py::test_c52_fixture"
+  ]
+}

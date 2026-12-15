@@ -1,0 +1,24 @@
+{
+  "expected": [
+    "tests/test_operations.py::test_c03_route",
+    "tests/test_operations.py::test_c33_cancel",
+    "tests/test_operations.py::test_c33_deliver",
+    "tests/test_operations.py::test_c47_handover",
+    "tests/test_operations.py::test_c03_middle_pickup",
+    "tests/test_operations.py::test_c33_overlap",
+    "tests/test_operations.py::test_c33_departure",
+    "tests/test_operations.py::test_c04_expiry",
+    "tests/test_operations.py::test_c33_plan",
+    "tests/test_ledger.py::test_c06_race",
+    "tests/test_ledger.py::test_c07_duplicate_gap",
+    "tests/test_ledger.py::test_c10_restart",
+    "tests/test_ledger.py::test_c47_rollback",
+    "tests/test_ledger.py::test_c06_write_failure",
+    "tests/test_api.py::test_c54_compatibility",
+    "tests/test_api.py::test_c30_readonly",
+    "tests/test_api.py::test_c31_scope",
+    "tests/test_api.py::test_c05_stale",
+    "tests/test_api.py::test_c07_http",
+    "tests/test_api.py::test_c54_openapi"
+  ]
+}
