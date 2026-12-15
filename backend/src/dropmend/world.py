@@ -1,0 +1,92 @@
+"""Version one synthetic fleet. All times are offsets from start_utc."""
+
+from datetime import datetime, timedelta
+from typing import Annotated, Literal
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    NonNegativeInt,
+    PositiveInt,
+    model_validator,
+)
+
+Name = Annotated[str, Field(min_length=1, pattern=r"^\S+$")]
+
+
+class Record(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+
+class Driver(Record):
+    node: Name
+    slots: PositiveInt
+    shift_start: int
+    shift_end: PositiveInt
+    ready: NonNegativeInt
+    consent: bool
+    offer_until: PositiveInt
+    pay: NonNegativeInt
+
+
+class Parcel(Record):
+    id: Name
+    holder: Name
+    units: PositiveInt
+    destination: Name
+    deadline: NonNegativeInt
+    service: PositiveInt
+    hard: bool
+
+
+class World(Record):
+    id: Literal["BLR-01F"]
+    revision: Literal[1]
+    source: Literal["synthetic"]
+    start_utc: str
+    zone: Literal["Asia/Kolkata"]
+    time: Literal["seconds"]
+    money: Literal["paise"]
+    load: Literal["slot"]
+    drivers: dict[Name, Driver]
+    parcels: list[Parcel] = Field(min_length=1)
+    travel: dict[Name, dict[Name, NonNegativeInt]]
+    breakdown: Name
+    safe_transfer: bool
+    handover: PositiveInt
+    travel_cost_per_second: NonNegativeInt
+    late_per_started_minute: NonNegativeInt
+
+    def free(self) -> dict[str, int]:
+        remaining = {k: d.slots for k, d in self.drivers.items()}
+        for p in self.parcels:
+            remaining[p.holder] -= p.units
+        return remaining
+
+    @model_validator(mode="after")
+    def consistent(self) -> "World":
+        instant = datetime.fromisoformat(self.start_utc.removesuffix("Z") + "+00:00")
+        if not self.start_utc.endswith("Z") or instant.utcoffset() != timedelta(0):
+            raise ValueError("UTC required")
+        if self.breakdown not in self.drivers or self.drivers[self.breakdown].consent:
+            raise ValueError("broken vehicle unavailable")
+        for d in self.drivers.values():
+            if (
+                d.node not in self.travel
+                or not d.shift_start <= d.ready < d.offer_until <= d.shift_end
+            ):
+                raise ValueError("invalid driver location or bounds")
+        if len({p.id for p in self.parcels}) != len(self.parcels):
+            raise ValueError("duplicate parcel")
+        for p in self.parcels:
+            if p.holder not in self.drivers or p.destination not in self.travel:
+                raise ValueError("unknown holder or destination")
+        if min(self.free().values()) < 0:
+            raise ValueError("over capacity")
+        for node, row in self.travel.items():
+            if row.keys() != self.travel.keys() or any(
+                (node == dest) != (seconds == 0) for dest, seconds in row.items()
+            ):
+                raise ValueError("incomplete or inconsistent directed graph")
+        return self
