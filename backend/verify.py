@@ -1,4 +1,4 @@
-"""Run recovery or cumulative checks and preserve one report per attempt."""
+"""Run closed-loop recovery or cumulative checks and preserve one report per attempt."""
 
 import argparse
 import hashlib
@@ -120,8 +120,15 @@ def main() -> None:
     inventory = json.loads((TESTS / "p0.json").read_bytes())
     operations = json.loads((TESTS / "p1.json").read_bytes())["expected"]
     simulation = json.loads((TESTS / "p2.json").read_bytes())["expected"]
-    current = json.loads((TESTS / "p3.json").read_bytes())["expected"]
-    if not inventory["expected"] or not operations or not simulation or not current:
+    planning = json.loads((TESTS / "p3.json").read_bytes())["expected"]
+    current = json.loads((TESTS / "p4.json").read_bytes())["expected"]
+    if (
+        not inventory["expected"]
+        or not operations
+        or not simulation
+        or not planning
+        or not current
+    ):
         raise ValueError("empty required suite")
     targets = (
         sorted({name.split("::")[0] for name in current}) if stage == "A" else ["tests"]
@@ -129,14 +136,14 @@ def main() -> None:
     inventory["expected"] = (
         current
         if stage == "A"
-        else inventory["expected"] + operations + simulation + current
+        else inventory["expected"] + operations + simulation + planning + current
     )
     check_fixtures(
         {name: build() for name, build in GENERATORS.items()}, inventory["fixtures"]
     )
     rev = revision()
     run = stage + datetime.now(timezone.utc).strftime("-%Y%m%dT%H%M%S%fZ")
-    out = ROOT.parent / "evidence" / "P3" / rev / run
+    out = ROOT.parent / "evidence" / "P4" / rev / run
     out.mkdir(parents=True)
     tracker = Inventory()
     args = [
@@ -165,6 +172,7 @@ def main() -> None:
                 "ruff",
                 "mypy",
                 "hypothesis",
+                "ortools",
                 "sqlalchemy",
                 "psycopg",
                 "alembic",
@@ -179,7 +187,7 @@ def main() -> None:
     read_report(path, inventory["expected"], revision(), stage)
     summary = {
         "revision": rev,
-        "suite": "recovery" if stage == "A" else "cumulative",
+        "suite": "closed-loop" if stage == "A" else "cumulative",
         "passed": len(tracker.passed),
         "failed": 0,
         "skipped": 0,

@@ -210,11 +210,76 @@ def test_c54_openapi(database):
     import hashlib
 
     schema = client(database).get("/openapi.json").json()
+    assert (
+        hashlib.sha256(
+            json.dumps(schema, indent=2, sort_keys=True).encode()
+        ).hexdigest()
+        == "a8fdd7fee930ee1b3dc3e78f0fca5bc39027feedfda052a7a474f89f3f5f0943"
+    )
+    r = schema["paths"]["/v1/runs/{run}/recovery"]["post"]["requestBody"]["content"][
+        "application/json"
+    ]["schema"]
+    del schema["components"]["schemas"]["Adjust"]
+    r["oneOf"].remove({"$ref": "#/components/schemas/Adjust"})
+    del r["discriminator"]["mapping"]["adjust"]
+    assert (
+        hashlib.sha256(
+            json.dumps(schema, indent=2, sort_keys=True).encode()
+        ).hexdigest()
+        == "a5aa1f93f25224d64b530c7b11fbb814252da3921c0c26a6fdb8f7598c7b544b"
+    )
+    del schema["components"]["schemas"]["Report"]["properties"]["exposure"]
+    del schema["components"]["schemas"]["Exposure"]
+    assert (
+        hashlib.sha256(
+            json.dumps(schema, indent=2, sort_keys=True).encode()
+        ).hexdigest()
+        == "6f22d2ffd54d629957dbb08b3aeed395b03da8e9626f6c7a50ffae9915c0ef2b"
+    )
+    body = schema["paths"]["/v1/runs/{run}/recovery"]["post"]["requestBody"]["content"][
+        "application/json"
+    ]["schema"]
+    for name in ("Review", "Expense"):
+        del schema["components"]["schemas"][name]
+        body["oneOf"].remove({"$ref": "#/components/schemas/" + name})
+        del body["discriminator"]["mapping"][name.lower()]
+    assert (
+        hashlib.sha256(
+            json.dumps(schema, indent=2, sort_keys=True).encode()
+        ).hexdigest()
+        == "eab06ef40d4bbff638ddd65015ab43c222741fbb63e5966d5d78b21ebc186775"
+    )
+    params = schema["paths"]["/v1/runs/{run}/forks"]["post"]["parameters"]
+    params[:] = [k for k in params if k["name"] != "Idempotency-Key"]
+    del schema["components"]["schemas"]["Resolve"]
+    body = schema["paths"]["/v1/runs/{run}/recovery"]["post"]["requestBody"]["content"][
+        "application/json"
+    ]["schema"]
+    body["oneOf"].remove({"$ref": "#/components/schemas/Resolve"})
+    del body["discriminator"]["mapping"]["resolve"]
+    assert (
+        hashlib.sha256(
+            json.dumps(schema, indent=2, sort_keys=True).encode()
+        ).hexdigest()
+        == "f6790099cf5c914caa2e05ac6612bcb0123ef7275adc3ef52239b669f3a4441e"
+    )
     models = schema["components"]["schemas"]
-    for kind in ("observe", "extend"):
-        models["Action"]["properties"]["kind"]["enum"].remove(kind)
+    models["Action"]["properties"]["kind"]["enum"].remove("observe")
     for name in ("original_closes", "delivered_at"):
         del models["Parcel"]["properties"][name]
+    assert (
+        hashlib.sha256(
+            json.dumps(schema, indent=2, sort_keys=True).encode()
+        ).hexdigest()
+        == "36b8bee31f4256eff0f7bdefe4a6c65cde9f9f3f3a46e67365c4d5b5cbb01004"
+    )
+    for suffix in ("", "/preview"):
+        del schema["paths"]["/v1/runs/{run}/recovery" + suffix]
+    for name in ("Attest", "Decision", "Relay", "Report", "Reply", "Tick"):
+        del schema["components"]["schemas"][name]
+    schema["components"]["schemas"]["Action"]["properties"]["kind"]["enum"].remove(
+        "extend"
+    )
     assert (
         hashlib.sha256(
             json.dumps(schema, indent=2, sort_keys=True).encode()

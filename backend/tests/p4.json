@@ -1,0 +1,16 @@
+{
+  "expected": [
+    "tests/test_recovery_api.py::test_c19_advice",
+    "tests/test_recovery_api.py::test_c30_handoff",
+    "tests/test_recovery_api.py::test_c45_exclusive",
+    "tests/test_recovery_api.py::test_c06_race",
+    "tests/test_recovery_api.py::test_c08_stale",
+    "tests/test_recovery_api.py::test_c49_retry",
+    "tests/test_recovery_api.py::test_c31_isolation",
+    "tests/test_recovery_api.py::test_c28_revision",
+    "tests/test_recovery_api.py::test_c54_atomic",
+    "tests/test_recovery_api.py::test_c08_planning_change",
+    "tests/test_recovery_api.py::test_rev03_local_replay",
+    "tests/test_recovery_api.py::test_rev04_local_actors"
+  ]
+}
