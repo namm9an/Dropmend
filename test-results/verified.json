@@ -1,19 +1,19 @@
 {
-  "commit": "9a55f732aa7698f69a10d7544380b16fceb38cb12a4276e1e63f60cea9e24694",
+  "commit": "047847efcf8dd46e8103e810119ee2670dac32000dfd49e22412d48999a2c141",
   "environment": "clean local checkout",
   "results": [
     {
-      "revision": "151e2395dda07523b084b3d398f99ec1a472c81cfca255e2346e988b01c128d2",
-      "suite": "recovery",
-      "passed": 27,
+      "revision": "af1ea8549520f457c7aa2a7851ec83ab370f8eb98aaf2a943b0c8dffacfc9e3d",
+      "suite": "closed-loop",
+      "passed": 72,
       "failed": 0,
       "skipped": 0,
       "python": "3.10.5"
     },
     {
-      "revision": "151e2395dda07523b084b3d398f99ec1a472c81cfca255e2346e988b01c128d2",
+      "revision": "af1ea8549520f457c7aa2a7851ec83ab370f8eb98aaf2a943b0c8dffacfc9e3d",
       "suite": "cumulative",
-      "passed": 100,
+      "passed": 184,
       "failed": 0,
       "skipped": 0,
       "python": "3.10.5"
