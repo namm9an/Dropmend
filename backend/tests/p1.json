@@ -24,6 +24,7 @@
     "tests/test_operations.py::test_c33_break_in_wait",
     "tests/test_operations.py::test_c47_prospective_route",
     "tests/test_api.py::test_c30_obligations",
-    "tests/test_operations.py::test_c47_ordered_holds"
+    "tests/test_operations.py::test_c47_ordered_holds",
+    "tests/test_api.py::test_fix02_overflow"
   ]
 }

@@ -243,3 +243,8 @@ def test_c30_obligations(database):
     assert post(c, url, 3, "absent").is_success
     unassigned = c.get(url + "/export").json()["unassigned"]
     assert unassigned["P1"] == "return required" and unassigned["P2"] == "unavailable"
+
+
+def test_fix02_overflow():
+    with pytest.raises(ValueError):
+        normalize(Feed(minutes={"Depot": {"Gate": 1e308}}, seen={}), 0)

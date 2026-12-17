@@ -1,6 +1,7 @@
 """Normalize a synthetic read-only feed at the same cursor as the fleet."""
 
 import json
+import math
 from copy import deepcopy
 from datetime import datetime, timedelta
 from typing import Annotated, Any
@@ -26,7 +27,9 @@ def normalize(feed: Feed, tick: int) -> dict[str, Any]:
         for dst in sorted(nodes - {src}):
             value = feed.minutes.get(src, {}).get(dst)
             if value is not None and (
-                round(value * 60) <= 0 or abs(round(value * 60) - value * 60) > 1e-6
+                not math.isfinite(value * 60)
+                or round(value * 60) <= 0
+                or abs(round(value * 60) - value * 60) > 1e-6
             ):
                 raise ValueError("expected whole seconds")
             edges[src][dst] = {
