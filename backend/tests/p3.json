@@ -26,6 +26,8 @@
     "tests/test_planning.py::test_c56_random_oracle",
     "tests/test_planning.py::test_c47_reference_handover",
     "tests/test_ranking.py::test_c36_late_acceptance",
-    "tests/test_ranking.py::test_c15_evidence"
+    "tests/test_ranking.py::test_c15_evidence",
+    "tests/test_planning.py::test_fix07_serial_window",
+    "tests/test_ranking.py::test_math_reliability"
   ]
 }

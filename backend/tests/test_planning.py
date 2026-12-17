@@ -282,3 +282,23 @@ def test_c47_reference_handover():
         end.parcels["P1"].status == "delivered" and end.tick == plan.ends["P1"] == 690
     )
     assert sim.fleet.parcels["P1"].holder == "A" and sim.fleet.tick == 0
+
+
+def test_fix07_serial_window():
+    from dropmend.operations.fleet import Action, transition
+
+    f = Fleet.reference()
+    f = transition(f, Action(kind="load", vehicle="A", items=["P2", "P1"]))
+    f = transition(f, Action(kind="breakdown", vehicle="A"))
+    f.parcels["P2"].closes = 1199
+    p = tiny().model_copy(update={"fleet": f})
+    routes = (
+        Route("B", pickup=("P1",), after=("P1",)),
+        Route("C", pickup=("P2",), after=("P2",)),
+    )
+    assert validate(p, routes).ends == {"P1": 690, "P2": 540}
+    p.serial_depot = True
+    with pytest.raises(ValueError, match="completion 1200"):
+        validate(p, routes)
+    f.parcels["P2"].closes = 1200
+    assert validate(p, routes).ends == {"P1": 720, "P2": 1200}

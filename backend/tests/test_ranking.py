@@ -190,3 +190,22 @@ def test_c15_evidence():
     p.fleet.parcels["P1"].closes = 380
     r = compare(plans, [p, p.model_copy(deep=True)], 90)
     assert "sample 0" in r.excluded["wait"] and "sample 1" in r.excluded["wait"]
+
+
+def test_math_reliability():
+    from fractions import Fraction
+
+    from dropmend.recovery.ranking import Sample, rank
+
+    for n in range(2, 12):
+        for good in range(n + 1):
+            samples = {
+                "one": {
+                    i: Sample(i, missed=frozenset() if i < good else frozenset({"p"}))
+                    for i in range(n)
+                }
+            }
+            for threshold in {good * 100 // n, min(100, good * 100 // n + 1)}:
+                r = rank(samples, {"p"}, threshold)
+                assert bool(r.eligible) == (good * 100 >= threshold * n)
+                assert r.rows["one"].mean == Fraction(n - 1, 2)

@@ -161,7 +161,11 @@ def solve(p: Problem, *, budget: int = 2048, solver_seconds: float = 1.0) -> Res
             before = tuple(
                 k for k in own if mode == "all" or (mode == "urgent" and k in p.urgent)
             )
-            after = added + tuple(k for k in own if k not in before)
+            after = (
+                own + added
+                if mode == "append"
+                else added + tuple(k for k in own if k not in before)
+            )
             routes.append(
                 Route(
                     v,
@@ -193,6 +197,8 @@ def solve(p: Problem, *, budget: int = 2048, solver_seconds: float = 1.0) -> Res
         for v in helpers:
             yield "urgent/" + v, make({v: stranded}, "urgent")
             yield "divert/" + v, make({v: stranded})
+            if loads[v]:
+                yield "append/" + v, make({v: stranded}, "append")
         if exact:
             for i, routes in enumerate(_exact(a, loads)):
                 yield f"exact/{i}", routes

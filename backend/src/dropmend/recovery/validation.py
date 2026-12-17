@@ -22,6 +22,9 @@ class Offer(Record):
     external: bool = False
 
 
+GPS_MAX_AGE = 300
+
+
 class Problem(Record):
     fleet: Fleet
     broken: str
@@ -42,7 +45,8 @@ class Problem(Record):
     delays: dict[tuple[str, str], tuple[NonNegativeInt, NonNegativeInt]] = Field(
         default_factory=dict
     )
-    freshness: NonNegativeInt = 300
+    freshness: NonNegativeInt = GPS_MAX_AGE
+    serial_depot: bool = False
 
     def manifest(self) -> dict[str, Parcel]:
         return {
@@ -221,6 +225,26 @@ def validate(
     sender = f.vehicles[a].model_copy(update={"available": True})
     result = Plan(routes, {}, {}, {}, {}, {}, {}, 0, 0, 0, 0, 0)
     dock = max(f.tick, sender.start, p.ready.get(a, 0))
+    # Only the depot adapter executes helpers sequentially after all receipts.
+    dispatch = dock
+    if p.serial_depot:
+        for r in routes:
+            if not r.pickup:
+                continue
+            if r.driver not in f.vehicles:
+                raise ValueError("unknown helper")
+            helper = f.vehicles[r.driver]
+            if r.before or helper.node != sender.node:
+                raise ValueError("requires co-located handover")
+            dispatch = (
+                _slot(
+                    max(dispatch, helper.start, p.ready.get(r.driver, 0)),
+                    p.handover,
+                    sender,
+                    helper,
+                )
+                + p.handover
+            )
     moved: set[str] = set()
     seen: set[str] = set()
     for r in routes:
@@ -282,7 +306,7 @@ def validate(
                 sender.check(start, dock)
                 van.check(start, dock)
                 result.transfers[v] = (start, dock)
-                t = dock
+                t = max(dock, dispatch)
                 for key in r.pickup:
                     if key in moved or key not in items or items[key].holder != a:
                         raise ValueError(f"invalid pickup {key}")
@@ -301,8 +325,9 @@ def validate(
             t = start + p.services.get(k, 60)
             van.check(start, t)
             cutoff = p.confirmed_until.get(k, s.closes)
-            if t > s.closes:
-                result.original_late[k] = t - s.closes
+            original = s.original_closes or s.closes
+            if t > original:
+                result.original_late[k] = t - original
             if t > cutoff:
                 if k not in p.soft:
                     raise WindowMiss(k, cutoff, t)
@@ -318,6 +343,8 @@ def validate(
             )
         if cargo:
             raise ValueError(f"unfinished {sorted(cargo)}")
+        if p.serial_depot and r.pickup:
+            dispatch = t
         result.work[v] = t - baseline
     if result.ends.keys() != items.keys():
         raise ValueError(f"unfinished {sorted(items.keys() - result.ends.keys())}")
