@@ -278,6 +278,13 @@ def test_c51_failed_run(database, monkeypatch):
     failed = c.post(path + "/advance", headers=h, json=body).json()
     assert failed["outcome"] == {"status": "failed", "quarantined": True}
     assert failed["fleet"] == fork["fleet"]
+    assert failed["manifest"]["failure"] == {
+        "key": "fault",
+        "tick": 1,
+        "kind": "timer",
+        "error": "RuntimeError",
+    }
+    assert "private error" not in str(failed)
     assert (
         c.get(path + "/replay", headers=h, params={"cursor": failed["cursor"]}).json()
         == failed

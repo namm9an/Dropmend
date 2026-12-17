@@ -83,6 +83,10 @@ class Replay(Record):
             "scenario": digest(scenario.model_dump()),
             "source": "synthetic",
             "initial": digest(initial),
+            "commitments": {
+                k: [p.original_closes, p.closes, p.delivered_at]
+                for k, p in fleet.parcels.items()
+            },
             "graph": digest(fleet.travel),
             "policy": "validate-v1",
             "model": None,
@@ -170,6 +174,8 @@ class Replay(Record):
         sim = cls.model_validate(raw["state"])
         if sim.digest() != raw["checksum"] or sim.manifest["engine"] != runtime():
             raise ValueError("checkpoint mismatch")
+        # The checksum covers the ordered event set, independent of heap layout.
+        heapq.heapify(sim.queue)
         return sim
 
     def fork(self, branch: str) -> "Replay":
@@ -342,6 +348,7 @@ class Replay(Record):
                 self.conflicts.append(e.key)
                 return "reconcile"
             p.holder, p.status = "customer:" + item, "delivered"
+            p.delivered_at = e.tick
             v.route.remove(item)
             v.revision += 1
             v.moving = bool(v.route)
@@ -438,8 +445,8 @@ class Replay(Record):
                 return
             e = heapq.heappop(self.queue)
             budget -= 1
-            self._tick_to(e.tick)
             try:
+                self._tick_to(e.tick)
                 try:
                     result = self._apply(e)
                 except ValueError as exc:
@@ -463,7 +470,13 @@ class Replay(Record):
                         ),
                     )
                 )
-            except Exception:
+            except Exception as exc:
+                self.manifest["failure"] = {
+                    "key": e.key,
+                    "kind": e.kind,
+                    "tick": e.tick,
+                    "error": type(exc).__name__,
+                }
                 self.status = "failed"
                 raise
             if (
