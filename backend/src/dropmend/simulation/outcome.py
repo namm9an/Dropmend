@@ -4,10 +4,12 @@ from itertools import zip_longest
 from typing import Any
 
 from .engine import Replay
+from .models import digest
 
 
 def summarize(sim: Replay) -> dict[str, Any]:
     labels = {}
+    revised = {}
     outstanding = []
     disputed = {
         k
@@ -43,6 +45,15 @@ def summarize(sim: Replay) -> dict[str, Any]:
                 label = "missed"
             else:
                 label = "unfinished"
+        revised[key] = label
+        cutoff = p.original_closes
+        if cutoff is not None:
+            completed_late = p.delivered_at is not None and p.delivered_at > cutoff
+            overdue = sim.fleet.tick > cutoff or (
+                sim.fleet.tick == cutoff and key not in pending
+            )
+            if completed_late or (label == "unfinished" and overdue):
+                label = "missed"
         labels[key] = label
     successes = list(labels.values()).count("on_time")
     known = successes + list(labels.values()).count("missed")
@@ -50,6 +61,7 @@ def summarize(sim: Replay) -> dict[str, Any]:
         "mode": sim.mode,
         "status": sim.status,
         "shipments": labels,
+        "revised_shipments": revised,
         "outstanding": outstanding,
         "on_time_rate": successes / known if known else None,
         "known": known,
@@ -63,6 +75,100 @@ def summarize(sim: Replay) -> dict[str, Any]:
         "reconciliation": sim.conflicts,
         "destination": "none" if sim.mode == "shadow" else "sandbox",
     }
+
+
+def training_labels(sim: Replay) -> dict[str, bool]:
+    """Original-window delivery labels only. Unfinished shipments are censored."""
+    if (
+        sim.mode != "simulation"
+        or sim.status not in ("settled", "horizon")
+        or sim.conflicts
+    ):
+        raise ValueError("requires terminal, reconciled simulation")
+    labels = {}
+    initial = sim.manifest.get("commitments")
+    if not isinstance(initial, dict) or initial.keys() != sim.fleet.parcels.keys():
+        raise ValueError("missing initial commitments")
+    windows = {k: (v[0], v[1]) for k, v in initial.items()}
+    starts = {}
+    completed: dict[str, int] = {}
+    last = -1
+    for row in sim.log:
+        event = row.event
+        if (
+            row.tick != event.tick
+            or not last <= row.tick <= sim.fleet.tick
+            or digest(event.model_dump()) != row.event_hash
+        ):
+            raise ValueError("inconsistent event evidence")
+        last = row.tick
+        action = event.action
+        if event.kind == "approve" and row.result == "awaiting_ack" and event.ref:
+            if event.ref not in sim.jobs:
+                raise ValueError("missing approval evidence")
+            action = sim.jobs[event.ref].action
+        if action and row.result in ("started", "awaiting_ack"):
+            starts[event.key] = action
+        if event.kind == "finish" and (
+            not event.ref or starts.pop(event.ref, None) != action
+        ):
+            raise ValueError("missing or mismatched activity start")
+        if (
+            action
+            and action.kind == "extend"
+            and row.result in ("applied", "awaiting_ack")
+        ):
+            parcel = action.items[0]
+            original, current = windows[parcel]
+            if action.seconds <= current:
+                raise ValueError("invalid extension history")
+            windows[parcel] = (original or current, action.seconds)
+        if (
+            event.kind == "finish"
+            and event.action
+            and event.action.kind == "deliver"
+            and row.result in ("completed", "late")
+        ):
+            key = event.action.items[0]
+            if key in completed or key not in sim.fleet.parcels:
+                raise ValueError("inconsistent completion")
+            completed[key] = row.tick
+    for k, p in sim.fleet.parcels.items():
+        if windows[k] != (p.original_closes, p.closes):
+            raise ValueError("commitment history mismatch")
+        inherited = initial[k][2]
+        if inherited is not None and (k in completed or p.delivered_at != inherited):
+            raise ValueError("changed inherited delivery")
+        if p.exchange is not None:
+            raise ValueError("unresolved custody")
+        if p.status != "delivered":
+            if p.delivered_at is not None or k in completed:
+                raise ValueError("inconsistent delivery")
+            continue
+        cutoff = p.original_closes or p.closes
+        if (
+            p.delivered_at is None
+            or not p.opens <= p.delivered_at <= sim.fleet.tick
+            or cutoff > p.closes
+            or completed.get(k, inherited) != p.delivered_at
+        ):
+            raise ValueError("inconsistent delivery evidence")
+        if k in completed:
+            labels[k] = p.delivered_at <= cutoff
+    return labels
+
+
+def busy_seconds(sim: Replay) -> dict[str, int]:
+    # Include the portion of unfinished activity before the horizon.
+    starts = {r.key: r.tick for r in sim.log}
+    busy = dict.fromkeys(sim.fleet.vehicles, 0)
+    for row in sim.log:
+        e = row.event
+        if e.kind == "finish" and e.action and e.ref:
+            busy[e.action.vehicle] += row.tick - starts[e.ref]
+    for v, start in sim.active_since.items():
+        busy[v] += sim.fleet.tick - start
+    return busy
 
 
 def compare(before: Replay, after: Replay) -> dict[str, Any]:
@@ -94,6 +200,16 @@ def compare(before: Replay, after: Replay) -> dict[str, Any]:
             }
             break
     return {
+        "metrics": {
+            "simulated_travel_savings_paise": before.costs - after.costs,
+            "intervention_commands": [
+                sum(r.event.kind in ("action", "approve") for r in s.log[s.prefix :])
+                for s in (before, after)
+            ],
+            "driver_busy_seconds": [busy_seconds(s) for s in (before, after)],
+            "customer_dissatisfaction": None,
+            "net_savings_paise": None,
+        },
         "parent": before.parent_hash,
         "first_difference": first,
         "shipments": pairs,

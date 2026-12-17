@@ -98,3 +98,145 @@ def test_c27_dispute():
     }
     assert stats["shipments"]["P8"] == "disputed"
     assert sim.fleet.free("A").grams == sim.fleet.free("B").grams == 7000
+
+
+def test_fix03_fix04_reordered_queue():
+    import json
+
+    s = Replay.start(
+        Fleet.reference(),
+        Scenario(horizon=50),
+        [Event(kind="sample", key=str(i), tick=i) for i in (10, 20)],
+    )
+    data = json.loads(s.checkpoint())
+    data["state"]["queue"].reverse()
+    r = Replay.restore(json.dumps(data))
+    for t, expected in [(15, [10]), (25, [10, 20])]:
+        r.advance(t)
+        s.advance(t)
+        assert [e.tick for e in r.log] == expected
+        assert r.digest() == s.digest()
+
+
+def test_fix05_original_deadline():
+    f = Fleet.reference()
+    f.parcels["P1"].closes = 670
+    s = Replay.start(
+        f,
+        Scenario(horizon=900),
+        [
+            cmd(0, "load", "load", items=["P1"]),
+            cmd(2, "go", "depart"),
+            cmd(3, "move", "move", node="Gate"),
+            cmd(700, "serve", "deliver", items=["P1"]),
+        ],
+    )
+    a, b = s.fork("a"), s.fork("b")
+    b.schedule(cmd(1, "extend", "extend", items=["P1"], seconds=850))
+    for x in (a, b):
+        x.advance(900)
+    assert compare(a, b)["recovered"] == []
+    assert summarize(b)["shipments"]["P1"] == "missed"
+    assert summarize(b)["revised_shipments"]["P1"] == "on_time"
+
+
+def test_eng10_dimensions():
+    s = Replay.start(Fleet.reference(), Scenario(horizon=100), [])
+    a, b = s.fork("a"), s.fork("b")
+    b.schedule(cmd(1, "wait", "delay", seconds=10))
+    for x in a, b:
+        x.advance(100)
+    m = compare(a, b)["metrics"]
+    assert m["simulated_travel_savings_paise"] == 0
+    assert m["intervention_commands"] == [0, 1]
+    assert m["customer_dissatisfaction"] is None
+    assert m["driver_busy_seconds"][1]["B"] == 10
+    assert m["net_savings_paise"] is None
+
+
+def test_eng11_label_gate():
+    import pytest
+
+    from dropmend.simulation.outcome import training_labels
+
+    f = Fleet.reference()
+    f.parcels["P1"].closes = 670
+    s = Replay.start(
+        f,
+        Scenario(horizon=900),
+        [
+            cmd(0, "load", "load", items=["P1"]),
+            cmd(1, "extend", "extend", items=["P1"], seconds=850),
+            cmd(2, "go", "depart"),
+            cmd(3, "move", "move", node="Gate"),
+            cmd(700, "serve", "deliver", items=["P1"]),
+        ],
+    )
+    with pytest.raises(ValueError):
+        training_labels(s)
+    s.advance(900)
+    assert training_labels(s) == {"P1": False}
+    changed = s.model_copy(deep=True)
+    changed.log[-1].tick -= 1
+    with pytest.raises(ValueError):
+        training_labels(changed)
+    s.fleet.parcels["P1"].delivered_at = 901
+    with pytest.raises(ValueError):
+        training_labels(s)
+
+
+def test_arc03_incomplete_evidence():
+    import pytest
+
+    from dropmend.simulation.outcome import training_labels
+
+    f = Fleet.reference()
+    f.parcels["P1"].closes = 670
+    s = Replay.start(
+        f,
+        Scenario(horizon=900),
+        [
+            cmd(0, "load", "load", items=["P1"]),
+            cmd(1, "extend", "extend", items=["P1"], seconds=850),
+            cmd(2, "go", "depart"),
+            cmd(3, "move", "move", node="Gate"),
+            cmd(700, "serve", "deliver", items=["P1"]),
+        ],
+    )
+    s.advance(900)
+    assert training_labels(Replay.restore(s.checkpoint())) == {"P1": False}
+    inherited = Replay.start(s.fleet, Scenario(horizon=1000), [])
+    inherited.advance(1000)
+    assert training_labels(inherited) == {}
+    for fault in ("start", "deadline", "extension", "finish"):
+        broken = s.model_copy(deep=True)
+        if fault == "start":
+            broken.log = [row for row in broken.log if row.key != "serve"]
+        elif fault == "deadline":
+            broken.fleet.parcels["P1"].original_closes = None
+        else:
+            broken.log.pop(1 if fault == "extension" else -1)
+        with pytest.raises(ValueError):
+            training_labels(broken)
+
+
+def test_math_clock_partition():
+    from dropmend.simulation.outcome import busy_seconds
+
+    for t in (1, 30, 299, 300, 301, 600, 601):
+        base = Replay.start(
+            Fleet.reference(),
+            Scenario(horizon=800),
+            [
+                cmd(0, "load", "load", items=["P1"]),
+                cmd(1, "go", "depart"),
+                cmd(2, "move", "move", node="Gate"),
+            ],
+        )
+        base.advance(t)
+        assert base.costs == max(0, t - 2)
+        resumed = Replay.restore(base.checkpoint())
+        resumed.advance(800)
+        assert busy_seconds(resumed)["B"] == resumed.costs == 600
+        base.advance(800)
+        assert base.digest() == resumed.digest()

@@ -28,6 +28,12 @@
     "tests/test_replay.py::test_c14_moving_sender",
     "tests/test_replay.py::test_c34_known_delay",
     "tests/test_replay.py::test_c27_pending_finish",
-    "tests/test_replay.py::test_c34_overdue_movement"
+    "tests/test_replay.py::test_c34_overdue_movement",
+    "tests/test_outcome.py::test_fix03_fix04_reordered_queue",
+    "tests/test_outcome.py::test_fix05_original_deadline",
+    "tests/test_outcome.py::test_eng10_dimensions",
+    "tests/test_outcome.py::test_eng11_label_gate",
+    "tests/test_outcome.py::test_arc03_incomplete_evidence",
+    "tests/test_outcome.py::test_math_clock_partition"
   ]
 }
