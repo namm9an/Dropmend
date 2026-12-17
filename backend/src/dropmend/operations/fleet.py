@@ -61,6 +61,8 @@ class Parcel(Record):
     cold: bool = False
     opens: NonNegativeInt = 0
     closes: PositiveInt = 14400
+    original_closes: PositiveInt | None = None
+    delivered_at: NonNegativeInt | None = None
     holder: str = "Depot"
     status: Literal[
         "scheduled",
@@ -232,6 +234,8 @@ class Action(Record):
         "deliver",
         "cancel",
         "return",
+        "extend",
+        "observe",
         "offer",
         "accept",
         "reject",
@@ -316,14 +320,42 @@ def transition(state: Fleet, a: Action) -> Fleet:
     op = a.kind
     require(
         bool(a.items)
-        == (op not in ("depart", "move", "delay", "close", "absent", "breakdown")),
+        == (
+            op
+            not in (
+                "depart",
+                "move",
+                "delay",
+                "close",
+                "absent",
+                "breakdown",
+                "observe",
+            )
+        ),
         "items",
     )
     require(
-        (op == "offer") == bool(a.other) and (op in ("move", "close")) == bool(a.node),
+        (op == "offer") == bool(a.other)
+        and (op in ("move", "close", "observe")) == bool(a.node),
         "action fields",
     )
-    if op == "load":
+    if op == "observe":
+        require(not van.moving and a.node == van.node, "confirm stationary location")
+        van.observed = f.tick
+    elif op == "extend":
+        require(len(a.items) == 1, "single commitment")
+        parcel = f.parcels[a.items[0]]
+        require(
+            parcel.holder == v
+            and parcel.status == "loaded"
+            and not parcel.exchange
+            and a.seconds > parcel.closes,
+            "invalid extension",
+        )
+        parcel.original_closes = parcel.original_closes or parcel.closes
+        parcel.closes = a.seconds
+        van.revision += 1
+    elif op == "load":
         require(
             not van.moving
             and not van.route
@@ -425,6 +457,7 @@ def transition(state: Fleet, a: Action) -> Fleet:
                 van.check(finish - 60, finish)
                 require(finish <= p.closes, f"deadline {p.closes}, completion {finish}")
                 f.tick = finish
+                p.delivered_at = finish
                 p.holder, p.status = "customer:" + k, "delivered"
             van.route.remove(k)
             van.revision += 1

@@ -1,6 +1,8 @@
 """One row lock per synthetic branch. Every event includes its immutable post-state."""
 
 import hashlib
+import json
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -110,6 +112,163 @@ def at(
     return State(**receipt(s, row).model_dump(), fleet=Fleet.model_validate(row.fleet))
 
 
+def append_event(
+    c: Connection, s: Scope, high: int, params: dict[str, Any], fleet: Fleet
+) -> Receipt:
+    params.update(pos=high + 1, data=fleet.model_dump_json())
+    row = c.execute(
+        text("""INSERT INTO journal(run_id,branch,pos,cursor_id,source,aggregate_id,seq,event_id,digest,body,fleet,pending)
+       VALUES(:run,:branch,:pos,:cursor,:source,:aggregate,:seq,:event,:digest,CAST(:body AS jsonb),CAST(:data AS jsonb),true) RETURNING *"""),
+        params,
+    ).one()
+    c.execute(text("UPDATE branches SET high_water=:pos WHERE " + WHERE), params)
+    return receipt(s, row)
+
+
+def document_checksum(doc: dict[str, Any]) -> str:
+    return fingerprint(
+        json.dumps(doc, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    )
+
+
+def encode_document(doc: dict[str, Any]) -> str:
+    return json.dumps({**doc, "checksum": document_checksum(doc)})
+
+
+def earned_shares(effect: dict[str, Any]) -> dict[str, Any]:
+    """Allocate indivisible paise in approved manifest order, independent of receipt order."""
+    if not effect["received"]:
+        return {}
+    action = effect["action"]
+    parcels = action["parcels"]
+    received = set(effect["received"])
+    if len(received) != len(effect["received"]) or not received.issubset(parcels):
+        raise Conflict("invalid receipt manifest")
+    share, remainder = divmod(action["pay"], len(parcels))
+    return {
+        effect["id"] + "/" + k: {
+            "driver": action["driver"],
+            "effect_id": effect["id"],
+            "paise": share + int(i < remainder),
+        }
+        for i, k in enumerate(parcels)
+        if k in received
+    }
+
+
+def recovery_document(c: Connection, s: Scope, fleet: Fleet) -> dict[str, Any] | None:
+    # Called under the branch lock, including for ordinary fleet writes.
+    params = s.model_dump()
+    doc = c.scalar(text("SELECT document FROM recovery WHERE " + WHERE), params)
+    count = c.scalar(
+        text("SELECT count(*) FROM recovery_requests WHERE " + WHERE), params
+    )
+    receipts = {
+        str(k): str(r)
+        for k, r in c.execute(
+            text("SELECT effect_id,receipt FROM sandbox_receipts WHERE " + WHERE),
+            params,
+        )
+    }
+    if doc is None and not count and not receipts:
+        return None
+    if not isinstance(doc, dict):
+        raise Conflict("missing or invalid recovery document")
+    checksum = doc.pop("checksum", None)
+    if "schema_version" in doc or checksum is not None:
+        if type(doc.get("schema_version")) is not int or doc["schema_version"] != 1:
+            raise Conflict("unsupported recovery schema")
+        if checksum != document_checksum(doc):
+            raise Conflict("recovery checksum mismatch")
+    # M14 persisted unversioned documents. Upgrade only a recognizable snapshot.
+    try:
+        required = {
+            "revision",
+            "status",
+            "locked",
+            "effects",
+            "history",
+            "windows",
+            "originals",
+            "winner",
+            "round",
+            "payments",
+            "events",
+        }
+        if (
+            not required <= doc.keys()
+            or type(doc["locked"]) is not bool
+            or not doc["events"]
+        ):
+            raise Conflict("invalid recovery document")
+        if sum(e["role"] != "observation" for e in doc["events"]) != count:
+            raise Conflict("incomplete request history")
+        effects = doc["effects"]
+        if not doc["locked"] and (
+            doc["status"] in ("pending", "awaiting_response", "reconcile")
+            or doc.get("hold")
+            or any(
+                e["status"]
+                in (
+                    "pending",
+                    "claimed",
+                    "offered",
+                    "accepted",
+                    "released",
+                    "disputed",
+                    "uncertain",
+                )
+                for e in effects.values()
+            )
+            or any(p.exchange for p in fleet.parcels.values())
+        ):
+            raise Conflict("unlocked recovery reservation")
+        # A sandbox lost reply committed a receipt. Missing evidence after a
+        # partial restore must never look like proof that a send failed.
+        for event in doc["events"]:
+            request = event["request"]
+            if (
+                request.get("op") == "send"
+                and request["outcome"] == "lost"
+                and request["effect"] not in receipts
+            ):
+                raise Conflict("missing committed provider receipt")
+        if any(k not in effects for k in receipts):
+            raise Conflict("orphan provider receipt")
+        for k, e in effects.items():
+            if e["receipt"] != receipts.get(k) and e["status"] != "uncertain":
+                raise Conflict("inconsistent provider receipt")
+        expected = {}
+        for effect in effects.values():
+            expected.update(earned_shares(effect))
+        if doc["payments"] != expected:
+            raise Conflict("inconsistent earned compensation")
+        unmatched = set(effects)
+        for record in [*doc["history"], doc]:
+            winner = record["winner"]
+            if not winner:
+                continue
+            option = next(
+                o
+                for o in record["round"]["options"]
+                if o["approval"] == winner["approval"]
+            )
+            actions = option["actions"] or [{"parcel": option["parcel"]}]
+            for k, a in zip(winner["effect_ids"], actions, strict=True):
+                unmatched.remove(k)
+                if (
+                    effects[k]["decision"] != winner["decision_id"]
+                    or effects[k]["action"] != a
+                ):
+                    raise Conflict("inconsistent approved action")
+        if unmatched:
+            raise Conflict("effect without approval")
+    except (AttributeError, KeyError, TypeError, StopIteration, ValueError) as exc:
+        raise Conflict("inconsistent recovery evidence") from exc
+    doc["schema_version"] = 1
+    return doc
+
+
 class Ledger:
     def __init__(self, engine: Engine):
         self.engine = engine
@@ -138,7 +297,14 @@ class Ledger:
         with self.engine.begin() as c:
             return at(c, s, access(c, s), cursor)
 
-    def submit(self, s: Scope, e: Observation) -> Receipt:
+    def submit(
+        self,
+        s: Scope,
+        e: Observation,
+        *,
+        replay_only: bool = False,
+        on_interrupt: Callable[[Connection, Scope, Observation], None] | None = None,
+    ) -> Receipt:
         payload = e.model_dump_json()
         params = dict(
             **s.model_dump(),
@@ -161,6 +327,13 @@ class Ledger:
                 ),
                 params,
             ).first()
+            if replay_only and (
+                e.source == "recovery"
+                or e.action.kind == "extend"
+                or not old
+                or old.digest != params["digest"]
+            ):
+                raise PermissionError("physical confirmation required")
             if old:
                 if old.digest == params["digest"]:
                     return receipt(s, old)
@@ -194,17 +367,25 @@ class Ledger:
                     raise Conflict("stale revision")
                 if e.expected_cursor:
                     c.execute(text("DELETE FROM gaps WHERE " + stream), params)
-                fleet = transition(before.fleet, e.action)
-                params.update(pos=high + 1, data=fleet.model_dump_json())
-                row = c.execute(
-                    text("""INSERT INTO journal(run_id,branch,pos,cursor_id,source,aggregate_id,seq,event_id,digest,body,fleet,pending)
-                   VALUES(:run,:branch,:pos,:cursor,:source,:aggregate,:seq,:event,:digest,CAST(:body AS jsonb),CAST(:data AS jsonb),true) RETURNING *"""),
-                    params,
-                ).one()
-                c.execute(
-                    text("UPDATE branches SET high_water=:pos WHERE " + WHERE), params
+                if e.source == "recovery" or e.action.kind == "extend":
+                    raise Conflict("reserved event source")
+                if e.action.kind == "observe" and not e.expected_cursor:
+                    raise Conflict("current snapshot required")
+                doc = (
+                    recovery_document(c, s, before.fleet)
+                    if c.scalar(text("SELECT to_regclass('recovery')"))
+                    else None
                 )
-                return receipt(s, row)
+                held = doc is not None and doc["locked"]
+                if held and (
+                    e.action.kind not in ("breakdown", "absent") or on_interrupt is None
+                ):
+                    raise Conflict("recovery holds active")
+                fleet = transition(before.fleet, e.action)
+                result = append_event(c, s, high, params, fleet)
+                if held and on_interrupt is not None:
+                    on_interrupt(c, s, e)
+                return result
         # Persist quarantine and gaps even when the caller receives a conflict.
         raise Conflict(problem)
 

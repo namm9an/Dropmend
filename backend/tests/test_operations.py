@@ -222,3 +222,21 @@ def test_c47_ordered_holds():
     f = act(Fleet.reference(), "load", items=["P1", "P2"])
     f = act(act(f, "delay", seconds=13930), "offer", items=["P1"], other="B")
     assert f.unassigned()["P1"] == "offered" and "deadline" in f.unassigned()["P2"]
+
+
+def test_math_manifest():
+    from itertools import combinations
+
+    from dropmend.operations.fleet import Action, Fleet, transition
+
+    f = Fleet.reference()
+    for n in range(1, 9):
+        for items in combinations(list(f.parcels)[:8], n):
+            loaded = transition(f, Action(kind="load", vehicle="A", items=list(items)))
+            free = loaded.free("A")
+            assert (free.slots, free.grams, free.cm3) == (
+                8 - n,
+                9000 - 1000 * (n + ("P8" in items)),
+                9000 - 1000 * (n + ("P8" in items)),
+            )
+            assert sum(p.holder == "A" for p in loaded.parcels.values()) == n
