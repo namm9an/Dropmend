@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -14,14 +15,22 @@ from pydantic import (
 )
 from typing_extensions import Self
 
-Name = Annotated[str, Field(min_length=1, pattern=r"^\S+$")]
+
+def valid_text(value: str) -> str:
+    if "\x00" in value:
+        raise ValueError("NUL is not supported")
+    return value
+
+
+Text = Annotated[str, AfterValidator(valid_text)]
+Name = Annotated[str, Field(min_length=1, pattern=r"^\S+$"), AfterValidator(valid_text)]
 
 
 class Record(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
 
-def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+def unique_properties(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     obj = dict(pairs)
     if len(obj) != len(pairs):
         raise ValueError("duplicate scenario property")
@@ -34,7 +43,7 @@ class ScenarioInput(Record):
         cls, json_data: str | bytes | bytearray, **kwargs: Any
     ) -> Self:
         # Check the original pairs before Pydantic collapses duplicate fields.
-        json.loads(json_data, object_pairs_hook=_unique)
+        json.loads(json_data, object_pairs_hook=unique_properties)
         return super().model_validate_json(json_data, **kwargs)
 
 
@@ -86,7 +95,11 @@ class World(ScenarioInput):
     @model_validator(mode="after")
     def consistent(self) -> "World":
         instant = datetime.fromisoformat(self.start_utc.removesuffix("Z") + "+00:00")
-        if not self.start_utc.endswith("Z") or instant.utcoffset() != timedelta(0):
+        if (
+            self.start_utc[10:11] != "T"
+            or not self.start_utc.endswith("Z")
+            or instant.utcoffset() != timedelta(0)
+        ):
             raise ValueError("UTC required")
         if self.breakdown not in self.drivers or self.drivers[self.breakdown].consent:
             raise ValueError("broken vehicle unavailable")

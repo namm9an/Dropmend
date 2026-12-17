@@ -23,6 +23,8 @@
     "tests/test_verify.py::test_c52_inventory",
     "tests/test_verify.py::test_c52_reports",
     "tests/test_verify.py::test_c52_fixture",
-    "tests/test_world.py::test_c53_raw_contract"
+    "tests/test_world.py::test_c53_raw_contract",
+    "tests/test_world.py::test_fix01_utc_separator",
+    "tests/test_world.py::test_math_policy"
   ]
 }

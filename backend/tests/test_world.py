@@ -69,3 +69,36 @@ def test_c53_raw_contract():
     raw["parcels"][0]["deadline"] = 0
     with pytest.raises(ValueError, match="deadline"):
         World.model_validate(raw)
+
+
+def test_fix01_utc_separator():
+    import pytest
+
+    from dropmend.world import World
+    from tests.generators import world_bytes
+
+    with pytest.raises(ValueError):
+        World.model_validate_json(world_bytes().replace(b"15T05", b"15X05"))
+
+
+def test_math_policy():
+    from dropmend.examples import choose
+
+    for floor in range(101):
+        for split in (False, True):
+            for partner in (False, True):
+                expected = (
+                    "B"
+                    if floor <= 72
+                    else "C"
+                    if floor <= 86
+                    else "split"
+                    if split and floor <= 94
+                    else "partner"
+                    if partner and floor <= 97
+                    else None
+                )
+                assert (
+                    choose(floor, split_confirmed=split, partner_available=partner)
+                    == expected
+                )
